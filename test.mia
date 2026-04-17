@@ -1,0 +1,50 @@
+/* Programme de test MiniAlgo */
+// Test de toutes les fonctionnalites
+
+PROGRAM Test
+
+DECL
+    INTEGER : A, B, C ;
+    FLOAT   : X ;
+    INTEGER : T[5] ;
+    CONST MAX = 100 ;
+    CONST PI = 3.14 ;
+ENDDECL
+
+BEGIN
+    A = 5 ;
+    B = 3 ;
+    X = 2.5 ;
+
+    // Test affectation avec expression
+    C = A + B ;
+
+    // Test IF-ELSE
+    IF (A > B) {
+        WRITE(A) ;
+    }
+    ELSE {
+        WRITE(B) ;
+    }
+
+    // Test IF simple
+    IF (C == 8) {
+        WRITE(C) ;
+    }
+
+    // Test WHILE
+    WHILE (A > 0) {
+        A = A - 1 ;
+    }
+
+    // Test FOR (i : debut : pas : fin)
+    FOR (B : 0 : 1 : 10) {
+        C = C + B ;
+    }
+
+    // Test tableau
+    T[0] = 42 ;
+    READ(B) ;
+    WRITE(B) ;
+
+END
