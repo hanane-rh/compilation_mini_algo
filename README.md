@@ -1,5 +1,5 @@
 # Mini-Compilateur MiniAlgo
-## Projet Compilation 2026 — Licence 3 IL, USTHB
+## Projet Compilation 2026 — Master IL, USTHB
 
 ---
 
