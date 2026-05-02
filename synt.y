@@ -5,6 +5,9 @@
     #include "table.h"
     #include "quad.h"
 
+
+int yylex();
+void yyerror(char *s);
     int nb_ligne = 1;
     int Col = 1;
 
@@ -300,7 +303,7 @@ acolad_ovr LIST_INSTRUCTION acolad_frm
     int endLbl = popLabel();
     char lbl[20]; sprintf(lbl, "L%d", endLbl);
     quadr("LABEL", lbl, "", "");
-}
+} %prec mc_else
 
 /* IF-ELSE */
 | mc_if parnths_ovr CONDITION parnths_frm
@@ -600,13 +603,14 @@ int main(int argc, char** argv)
     }
 
     initialisation();
+    init_hash_table();   
     yyparse();
 
     printf("\n");
     afficher();
     printf("\n");
     print_quad();
-
+ 
     return 0;
 }
 

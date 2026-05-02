@@ -1,392 +1,379 @@
-/****************CREATION DE LA TABLE DES SYMBOLES ******************/
-/***Step 1: Definition des structures de données ***/
+#ifndef TABLE_H
+#define TABLE_H
+
+/************************************************************************
+ *  TABLE DES SYMBOLES - VERSION TABLE DE HACHAGE
+ *
+ *  3 tables independantes, chacune avec sa propre table de hachage :
+ *    - tsIDF   : variables et constantes  (element : name, code, type, val)
+ *    - tsMC    : mots-cles                (elt     : name, code, type)
+ *    - tsSEP   : separateurs              (elt     : name, code)
+ *
+ *  Hachage par djb2 sur la chaine de caracteres (cle = name)
+ *  Collision resolue par chainage (liste chainee)
+ ************************************************************************/
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct
-{
-   int state;
-   char name[20];
-   char code[20];
-   char type[20];
-   float val;
- } element;
+/* ====================================================================
+   Step 1 : Structures de donnees
+   ==================================================================== */
 
-typedef struct
-{ 
-   int state; 
-   char name[20];
-   char code[20];
-   char type[20];
+typedef struct {
+    char name[20];
+    char code[20];
+    char type[20];
+    float val;
+} element;
+
+typedef struct {
+    char name[20];
+    char code[20];
+    char type[20];
 } elt;
-	typedef struct
-	{
-		char signFromatage;
-		char idf[20]; 
- 
-	} compatibilite;
 
-element tab[1000];
-elt tabs[40],tabm[40];
+typedef struct {
+    char signFromatage;
+    char idf[20];
+} compatibilite;
 
+/* ====================================================================
+   Step 2 : Noeuds de la table de hachage
+   ==================================================================== */
 
-/***Step 2: initialisation de l'état des cases des tables des symbloles***/
-/*0: la case est libre    1: la case est occupée*/
+#define TS_SIZE 64   /* taille des buckets pour IDF (puissance de 2)  */
+#define TM_SIZE 32   /* taille pour mots-cles                         */
+#define TT_SIZE 32   /* taille pour separateurs                       */
 
-void initialisation()
-{
-  int i;
-  for (i=0;i<1000;i++)
-  tab[i].state=0;
-  
-  
+typedef struct NodeIDF {
+    element         data;
+    struct NodeIDF *next;
+} NodeIDF;
 
-  for (i=0;i<40;i++)
-    {tabs[i].state=0;
-    tabm[i].state=0;}
+typedef struct NodeElt {
+    elt             data;
+    struct NodeElt *next;
+} NodeElt;
 
+/* Les trois tables */
+static NodeIDF *tsIDF[TS_SIZE];   /* IDF et constantes */
+static NodeElt *tsMC [TM_SIZE];   /* mots-cles         */
+static NodeElt *tsSEP[TT_SIZE];   /* separateurs       */
+
+/* ====================================================================
+   Step 3 : Fonction de hachage djb2 (sur chaine)
+   ==================================================================== */
+static unsigned int ts_hash(const char *str, unsigned int size) {
+    unsigned long h = 5381;
+    int c;
+    while ((c = (unsigned char)*str++))
+        h = ((h << 5) + h) + c;   /* h * 33 + c */
+    return (unsigned int)(h % size);
 }
 
-
-/***Step 3: insertion des entititées lexicales dans les tables des symboles ***/
-
-void inserer (char entite[], char code[],char type[],float val,int i, int y)
-{
-  switch (y)
- { 
-   case 0:/*insertion dans la table des IDF et CONST*/
-       tab[i].state=1;
-       strcpy(tab[i].name,entite);
-       strcpy(tab[i].code,code);
-	   strcpy(tab[i].type,type);
-	   tab[i].val=val;
-	   break;
-
-   case 1:/*insertion dans la table des mots clés*/
-       tabm[i].state=1;
-       strcpy(tabm[i].name,entite);
-       strcpy(tabm[i].code,code);
-	   strcpy(tabm[i].type,type);
-       break; 
-    
-   case 2:/*insertion dans la table des séparateurs*/
-      tabs[i].state=1;
-      strcpy(tabs[i].name,entite);
-      strcpy(tabs[i].code,code);
-      break;
- }
-
-}
-
-/***Step 4: La fonction Rechercher permet de verifier  si l'entité existe dèja dans la table des symboles */
-void rechercher (char entite[], char code[],char type[],float val,int y)	
-{
-
-int j,i;
-
-switch(y) 
-  {
-   case 0:/*verifier si la case dans la tables des IDF et CONST est libre*/
-        for (i=0;((i<1000)&&(tab[i].state==1))&&(strcmp(entite,tab[i].name)!=0);i++); 
-        if(tab[i].state==0)
-        { 
-	        
-			inserer(entite,code,type,val,i,0); 
-	      
-         }
-		
-		else if (i>=1000)
-		{ printf("La table des symboles des idfs est pleine");}
-        break;
-
-   case 1:/*verifier si la case dans la tables des mots clés est libre*/
-       
-       for (i=0;((i<40)&&(tabm[i].state==1))&&(strcmp(entite,tabm[i].name)!=0);i++); 
-        if(tabm[i].state==0){
-		inserer(entite,code,type,val,i,1);}
-		else if (i>=40){
-		printf ("La table des mots cles est pleine");}
-        break; 
-    
-   case 2:/*verifier si la case dans la tables des séparateurs est libre*/
-         for (i=0;((i<40)&&(tabs[i].state==1))&&(strcmp(entite,tabs[i].name)!=0);i++); 
-        if(i<40)
-         inserer(entite,code,type,val,i,2);
-        
-        break;
-
-  }
-
-}
-
-
-/***Step 5 L'affichage du contenue de la table des symboles ***/
-
-void afficher() {
+/* ====================================================================
+   Step 4 : initialisation() - vide les trois tables
+   ==================================================================== */
+static void initialisation() {
     int i;
-    printf("/***************Table des symboles IDF*************/\n");
+    for (i = 0; i < TS_SIZE; i++) tsIDF[i] = NULL;
+    for (i = 0; i < TM_SIZE; i++) tsMC [i] = NULL;
+    for (i = 0; i < TT_SIZE; i++) tsSEP[i] = NULL;
+}
+
+/* ====================================================================
+   Step 5 : inserer() - insertion selon le type de table (y)
+            y=0 -> IDF/CONST   y=1 -> mots-cles   y=2 -> separateurs
+   ==================================================================== */
+static void inserer(char entite[], char code[], char type[], float val, int i, int y) {
+    /* i est ignore : la position est determinee par le hachage */
+    (void)i;
+    unsigned int idx;
+
+    if (y == 0) {
+        idx = ts_hash(entite, TS_SIZE);
+        NodeIDF *node = (NodeIDF *)malloc(sizeof(NodeIDF));
+        strcpy(node->data.name, entite);
+        strcpy(node->data.code, code);
+        strcpy(node->data.type, type);
+        node->data.val = val;
+        node->next = tsIDF[idx];
+        tsIDF[idx] = node;
+    } else if (y == 1) {
+        idx = ts_hash(entite, TM_SIZE);
+        NodeElt *node = (NodeElt *)malloc(sizeof(NodeElt));
+        strcpy(node->data.name, entite);
+        strcpy(node->data.code, code);
+        strcpy(node->data.type, type);
+        node->next = tsMC[idx];
+        tsMC[idx] = node;
+    } else if (y == 2) {
+        idx = ts_hash(entite, TT_SIZE);
+        NodeElt *node = (NodeElt *)malloc(sizeof(NodeElt));
+        strcpy(node->data.name, entite);
+        strcpy(node->data.code, code);
+        strcpy(node->data.type, " ");
+        node->next = tsSEP[idx];
+        tsSEP[idx] = node;
+    }
+}
+
+/* ====================================================================
+   Step 6 : rechercherIDF() - cherche un IDF, retourne son noeud ou NULL
+   ==================================================================== */
+static NodeIDF *_findIDF(char entite[]) {
+    unsigned int idx = ts_hash(entite, TS_SIZE);
+    NodeIDF *curr = tsIDF[idx];
+    while (curr) {
+        if (strcmp(curr->data.name, entite) == 0) return curr;
+        curr = curr->next;
+    }
+    return NULL;
+}
+
+static int rechercherIDF(char entite[]) {
+    /* Retourne 1 si trouve, -1 sinon (compatibilite avec l'ancien code) */
+    return (_findIDF(entite) != NULL) ? 1 : -1;
+}
+
+/* ====================================================================
+   Step 7 : rechercher() - insere si absent
+   ==================================================================== */
+static void rechercher(char entite[], char code[], char type[], float val, int y) {
+    unsigned int idx;
+
+    if (y == 0) {
+        NodeIDF *node = _findIDF(entite);
+        if (!node) inserer(entite, code, type, val, 0, 0);
+    } else if (y == 1) {
+        idx = ts_hash(entite, TM_SIZE);
+        NodeElt *curr = tsMC[idx];
+        while (curr) {
+            if (strcmp(curr->data.name, entite) == 0) return;
+            curr = curr->next;
+        }
+        inserer(entite, code, type, val, 0, 1);
+    } else if (y == 2) {
+        idx = ts_hash(entite, TT_SIZE);
+        NodeElt *curr = tsSEP[idx];
+        while (curr) {
+            if (strcmp(curr->data.name, entite) == 0) return;
+            curr = curr->next;
+        }
+        inserer(entite, code, type, val, 0, 2);
+    }
+}
+
+/* ====================================================================
+   Step 8 : afficher() - affiche les trois tables
+   ==================================================================== */
+static void afficher() {
+    int i;
+
+    printf("/***************Table des symboles IDF (hachage)*************/\n");
     printf("____________________________________________________________________\n");
     printf("\t| Nom_Entite |  Code_Entite | Type_Entite | Val_Entite\n");
     printf("____________________________________________________________________\n");
-    
-    for(i=0;i<50;i++) {	
-        if(tab[i].state==1)
-        { 
-            printf("\t|%10s |%15s | %12s | %12f\n",tab[i].name,tab[i].code,tab[i].type,tab[i].val);    
+    for (i = 0; i < TS_SIZE; i++) {
+        NodeIDF *curr = tsIDF[i];
+        while (curr) {
+            printf("\t|%10s |%15s | %12s | %12f\n",
+                   curr->data.name, curr->data.code,
+                   curr->data.type, curr->data.val);
+            curr = curr->next;
         }
     }
 
- 
-    printf("\n/***************Table des symboles mots cles*************/\n");
-
+    printf("\n/***************Table des symboles mots cles (hachage)*************/\n");
     printf("___________________________________________________\n");
     printf("\t| Nom_Entite |  Code_Entite | Type_Entite |\n");
     printf("___________________________________________________\n");
-    
-    for(i=0;i<40;i++){
-        if(tabm[i].state==1){ 
-            printf("\t|%10s |%12s | |%12s | \n",tabm[i].name, tabm[i].code, tabm[i].type);       
+    for (i = 0; i < TM_SIZE; i++) {
+        NodeElt *curr = tsMC[i];
+        while (curr) {
+            printf("\t|%10s |%12s | %12s |\n",
+                   curr->data.name, curr->data.code, curr->data.type);
+            curr = curr->next;
         }
     }
 
-    printf("\n/***************Table des symboles separateurs*************/\n");
-
+    printf("\n/***************Table des symboles separateurs (hachage)*************/\n");
     printf("_____________________________________\n");
-    printf("\t| NomEntite |  CodeEntite | \n");
+    printf("\t| NomEntite |  CodeEntite |\n");
     printf("_____________________________________\n");
-    
-    for(i=0;i<40;i++){
-        if(tabs[i].state==1) { 
-            printf("\t|%10s |%12s | \n",tabs[i].name,tabs[i].code );   
+    for (i = 0; i < TT_SIZE; i++) {
+        NodeElt *curr = tsSEP[i];
+        while (curr) {
+            printf("\t|%10s |%12s |\n", curr->data.name, curr->data.code);
+            curr = curr->next;
         }
-    } 
-}
-
-/***Step 6 : la fonction qui retourne la position d'un IDF  ***/
-
-int rechercherIDF(char entite[]){
-  int i=0;
-  for (i; i<1000; i++){
-    if (strcmp(entite,tab[i].name)==0){return i;}//retourne la position de l'IDF
-  }
-  return -1;//si l'IDF n'existe pas
-}
-
-
-/***Step 7 : la fonction qui permet de de vérifier l'existance d'une bibliotheque***/
-
-int rechercheBib(char entite[]) {
-  int i = 0;
-  for (i;i <40; i++){
-     if (strcmp(entite,tabm[i].name)==0){return 1;}//la bibliotheque existe
-  }
-  return 0; //la bibliotheque n'existe pas
-}
-
-
-/***Step 8 : la fonction qui permet de vérifier si une variable (IDF) est déclarée ***/
-
-int rechercheNonDeclare(char entite[]) {
-  int position;
-  position=rechercherIDF(entite);
-       if (position != -1 && strcmp(tab[position].type," ")==0){ return 0;} // la variable n'est pas declaree.
-       else {return 1;} // la variable est declaree.
-}
-
-
-
-
-
-/***Step 9 : la fonction qui permet d'inserer un type à une variable (IDF) ***/
- 
-void insererType(char entite[], char type[])
-	{
-   int position;
-   position =rechercherIDF(entite);
-	 if(position !=-1)
-	  {
-	    strcpy(tab[position].type,type); 
-	  }
-  }
-
-
-/***Step 10 : la fonction qui permet de vérifier si une bibliotheque est déja déclarée ou non ***/
-
-int DoubleDecBib(char entite[]){
-    int i = 0;
-    for (i;i <40; i++){
-       if (strcmp(entite,tabm[i].name)==0 && strcmp(tabm[i].type," ")==0){ return 0;}//la bibliotheque n'est pas declaree
-   }
-  return 1;//la bibliotheque est declaree
-
-}
-
-
-/***Step 11 : la fonction qui permet d'inserer un type a une bibliotheque  ***/
-
-void insererTypeBib (char entite[])
-	{
-   int i = 0;
-    for (i;i <40; i++){
-       if (strcmp(entite,tabm[i].name)==0){strcpy(tabm[i].type,"BIB");}//inserer un  type a la bibliotheque 
-   }
-  }
-
-
-/***Step 12 : la fonction qui modifie le code des idfs constants ***/
-
-void CodeCst (char entite [])
-{
-	int position;
-	position =rechercherIDF(entite);
-	if (position != -1) 
-	{
-		strcpy(tab[position].code,"IDF CONSTANT");
-        strcpy(tab[position].type,"CONSTANT");
-	}
-}
-
-
-/***Step 13 : la fonction qui sauvegarde la valeur des variables ***/ ////////////////////////////////////////////////////////////////////////////////////
-
-void SaveValue(char entite[], float val)
-{
-	int position;
-	position =rechercherIDF(entite);
-	if (position != -1) 
-	{
-		tab[position].val=val;
-	}
-}
-
-
-/***Step 14 : la fonction qui verifie si l'idf est une constante ***/
-
-int VerifIdfConst(char entite[])
-{
-	int position;
-	position =rechercherIDF(entite);
-	if (position != -1) 
-	{
-		if (strcmp(tab[position].code,"IDF CONSTANT")==0){return 1;}//l'idf est un IDF CONSTANT
-		else {return 0;}// l'idf n'est pas un IDF CONSTANT
-	}
-}
-
-
-/***Step 15 : la fonction qui returne le nombre de signe de formatage ***/
-
-int NbrSgnFormat (char chaine [])
-{
-	int i =0;
-	int taille = strlen(chaine);
-	int compteur=0;
-	for (i=0; i<taille; i++)
-	{
-		if ((chaine[i]==';') || (chaine[i]=='%') || (chaine[i]=='&') || (chaine[i]=='?'))
-		{
-			compteur++;
-		}
-	}
-	return compteur;
-}
-
-
-/***Step 16 : la fonction qui returne verifie la compatibilité des types  ***/
-
-int CompType (char entite [], char type [])
-{
-	int position;
-	position =rechercherIDF(entite);
-	if (position != -1) 
-	{
-		if (strcmp(tab[position].type,type)==0){return 1;}//le type est compatible
-		else {return 0;}//le type n'est pas compatible
-	}
-}
-
-/***Step 17 : la fonction qui insere les signes de formatage d une instruction dans un tableau  ***/
-
- void insererSignFormat (char chaine[],compatibilite tableau[]){
-  int i = 0;
-  int j= 0;
-	int taille = strlen(chaine);
-  	for (i=0; i<taille; i++)
-	{
-		switch (chaine[i])
-    {
-    case  ';'/* constant-expression */:
-      tableau[j].signFromatage =';';/* code */
-      j++;
-      break;
-    case  '?'/* constant-expression */:
-      tableau[j].signFromatage ='?';/* code */
-      j++;
-      break;
-    case  '&'/* constant-expression */:
-      tableau[j].signFromatage ='&';/* code */
-      j++;
-      break;      
-    case  '%'/* constant-expression */:
-      tableau[j].signFromatage ='%';/* code */
-      j++;
-      break;    
-    default:
-      break;
     }
-  }
-
-
- }
-/***Step 18 : la fonction qui retourne le type de l iDF passe  a la fonction  ***/
-
-char* retournType(char entite[]){
-  int position=0;
-  position = rechercherIDF(entite);
-  if (position!=-1){
-    return tab[position].type;
-  }
 }
 
+/* ====================================================================
+   Step 9 : rechercheNonDeclare()
+   Retourne 0 si non declare, 1 si declare
+   (meme comportement qu'avant)
+   ==================================================================== */
+static int rechercheNonDeclare(char entite[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node != NULL && strcmp(node->data.type, " ") == 0) return 0;
+    else return 1;
+}
 
-/***Step 17 : la fonction qui verifier la compatibilite entre  le signe de formatage et la variable dans un tableau  ***/
+/* ====================================================================
+   Step 10 : insererType() - affecte un type a un IDF existant
+   ==================================================================== */
+static void insererType(char entite[], char type[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) strcpy(node->data.type, type);
+}
 
-int verifierCompatibilite(compatibilite tableau[],int nbr){
-  int i = 0;
-  for (i; i<nbr; i++){
-    switch (tableau[i].signFromatage)
-    {
-    case ';'/* constant-expression */:
-      /* code */
-      if (strcmp(retournType(tableau[i].idf),"INTEGER")!=0){return i+1;} // incompatibilie de type dans la case i / la variable numero i+1
-      break;
-    case '%'/* constant-expression */:
-      /* code */
-      if (strcmp(retournType(tableau[i].idf),"REAL")!=0){return i+1;}
-      break;
-    case '?'/* constant-expression */:
-      /* code */
-      if (strcmp(retournType(tableau[i].idf),"STRING")!=0){return i+1;}
-      break;
-    case '&'/* constant-expression */:
-      /* code */
-      if (strcmp(retournType(tableau[i].idf),"CHAR")!=0){return i+1;}
-      break;    
-    default:
-      break;
+/* ====================================================================
+   Step 11 : rechercheBib() - verifie l'existence d'un mot-cle
+   ==================================================================== */
+static int rechercheBib(char entite[]) {
+    unsigned int idx = ts_hash(entite, TM_SIZE);
+    NodeElt *curr = tsMC[idx];
+    while (curr) {
+        if (strcmp(curr->data.name, entite) == 0) return 1;
+        curr = curr->next;
     }
-  }
-  return 0 ; // tous les types sont  compatible
-
+    return 0;
 }
 
-/***Step 19 : la fonction qui initialise  les variabes du tableau compatibilite a zero  a   ***/
-void initialiseTableau(compatibilite tableau[]){
-  int i = 0; 
-  int taille = sizeof(tableau);
-  for (i; i<taille; i++){
-    tableau[i].signFromatage=' ';
-    strcpy(tableau[i].idf," ");
-  }
+/* ====================================================================
+   Step 12 : DoubleDecBib() - verifie si bib est deja declaree
+   ==================================================================== */
+static int DoubleDecBib(char entite[]) {
+    unsigned int idx = ts_hash(entite, TM_SIZE);
+    NodeElt *curr = tsMC[idx];
+    while (curr) {
+        if (strcmp(curr->data.name, entite) == 0
+            && strcmp(curr->data.type, " ") == 0) return 0;
+        curr = curr->next;
+    }
+    return 1;
 }
+
+/* ====================================================================
+   Step 13 : insererTypeBib() - insere type "BIB" dans mots-cles
+   ==================================================================== */
+static void insererTypeBib(char entite[]) {
+    unsigned int idx = ts_hash(entite, TM_SIZE);
+    NodeElt *curr = tsMC[idx];
+    while (curr) {
+        if (strcmp(curr->data.name, entite) == 0)
+            { strcpy(curr->data.type, "BIB"); return; }
+        curr = curr->next;
+    }
+}
+
+/* ====================================================================
+   Step 14 : CodeCst() - marque un IDF comme constante
+   ==================================================================== */
+static void CodeCst(char entite[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) {
+        strcpy(node->data.code, "IDF CONSTANT");
+        strcpy(node->data.type, "CONSTANT");
+    }
+}
+
+/* ====================================================================
+   Step 15 : SaveValue() - sauvegarde la valeur d'un IDF
+   ==================================================================== */
+static void SaveValue(char entite[], float val) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) node->data.val = val;
+}
+
+/* ====================================================================
+   Step 16 : VerifIdfConst() - verifie si IDF est constant
+   ==================================================================== */
+static int VerifIdfConst(char entite[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) return (strcmp(node->data.code, "IDF CONSTANT") == 0) ? 1 : 0;
+    return 0;
+}
+
+/* ====================================================================
+   Step 17 : retournType() - retourne le type d'un IDF
+   ==================================================================== */
+static char *retournType(char entite[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) return node->data.type;
+    return NULL;
+}
+
+/* ====================================================================
+   Step 18 : CompType() - verifie la compatibilite de type
+   ==================================================================== */
+static int CompType(char entite[], char type[]) {
+    NodeIDF *node = _findIDF(entite);
+    if (node) return (strcmp(node->data.type, type) == 0) ? 1 : 0;
+    return 0;
+}
+
+/* ====================================================================
+   Step 19 : NbrSgnFormat() - compte les signes de formatage
+   ==================================================================== */
+static int NbrSgnFormat(char chaine[]) {
+    int i, compteur = 0;
+    int taille = strlen(chaine);
+    for (i = 0; i < taille; i++)
+        if (chaine[i]==';' || chaine[i]=='%' || chaine[i]=='&' || chaine[i]=='?')
+            compteur++;
+    return compteur;
+}
+
+/* ====================================================================
+   Step 20 : insererSignFormat() - extrait les signes de formatage
+   ==================================================================== */
+static void insererSignFormat(char chaine[], compatibilite tableau[]) {
+    int i = 0, j = 0;
+    int taille = strlen(chaine);
+    for (i = 0; i < taille; i++) {
+        switch (chaine[i]) {
+            case ';': tableau[j++].signFromatage = ';'; break;
+            case '?': tableau[j++].signFromatage = '?'; break;
+            case '&': tableau[j++].signFromatage = '&'; break;
+            case '%': tableau[j++].signFromatage = '%'; break;
+            default: break;
+        }
+    }
+}
+
+/* ====================================================================
+   Step 21 : verifierCompatibilite() - verifie signe <-> type IDF
+   ==================================================================== */
+static int verifierCompatibilite(compatibilite tableau[], int nbr) {
+    int i;
+    for (i = 0; i < nbr; i++) {
+        char *t = retournType(tableau[i].idf);
+        if (!t) return i + 1;
+        switch (tableau[i].signFromatage) {
+            case ';': if (strcmp(t, "INTEGER") != 0) return i + 1; break;
+            case '%': if (strcmp(t, "REAL")    != 0) return i + 1; break;
+            case '?': if (strcmp(t, "STRING")  != 0) return i + 1; break;
+            case '&': if (strcmp(t, "CHAR")    != 0) return i + 1; break;
+            default: break;
+        }
+    }
+    return 0;
+}
+
+/* ====================================================================
+   Step 22 : initialiseTableau() - remet un tableau compatibilite a vide
+   ==================================================================== */
+static void initialiseTableau(compatibilite tableau[], int taille) {
+    int i;
+    for (i = 0; i < taille; i++) {
+        tableau[i].signFromatage = ' ';
+        strcpy(tableau[i].idf, " ");
+    }
+}
+
+#endif /* TABLE_H */
