@@ -90,7 +90,7 @@ typedef union YYSTYPE
 {
 
 /* Line 1676 of yacc.c  */
-#line 46 "synt.y"
+#line 49 "synt.y"
 
     int    entier;
     float  real;

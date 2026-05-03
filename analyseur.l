@@ -43,7 +43,7 @@ ENDDECL     { rechercher(yytext,"Mot cle"," ",0,1);
               Col += strlen(yytext);
               return mc_enddecl; }
 
-BEGIN       { rechercher(yytext,"Mot cle"," ",0,1);
+"BEGIN"     { rechercher(yytext,"Mot cle"," ",0,1);
               printf("Token reconnu: %s\n", yytext);
               Col += strlen(yytext);
               return mc_begin; }

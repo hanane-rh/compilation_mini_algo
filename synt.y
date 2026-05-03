@@ -7,7 +7,7 @@
 
 
 int yylex();
-void yyerror(char *s);
+int yyerror(char *s);
     int nb_ligne = 1;
     int Col = 1;
 
@@ -16,7 +16,7 @@ void yyerror(char *s);
     char sauvOpr[20];
     int  sauvConstInt  = -99999;
     float sauvConstReal = -99999.0;
-    int  qc = 0;
+    /* qc est definie in quad.c */
 
     /* Compteur de labels pour le backpatching */
     int labelCount = 0;
@@ -53,7 +53,7 @@ void yyerror(char *s);
     char*  string;
 }
 
-/* ---------- tokens ---------- */
+/* tokens*/
 %token mc_program mc_decl mc_enddecl mc_begin mc_end
 %token mc_integer mc_float mc_const
 %token mc_if mc_else mc_for mc_while
@@ -67,11 +67,11 @@ void yyerror(char *s);
 %token <entier> cst_int
 %token <real>   cst_real
 
-/* ---------- types des non-terminaux ---------- */
+/* types des non-terminaux*/
 %type <string> EXPRESSION OPERANDE CONDITION
 %type <string> NOM_PROG
 
-/* ---------- priorité des opérateurs ---------- */
+// priorité des opérateurs */
 %left op_or
 %left op_and
 %left mc_eg neq
@@ -85,9 +85,6 @@ void yyerror(char *s);
 
 %%
 
-/* ======================================================
-   Structure globale du programme
-   ====================================================== */
 
 S: mc_program NOM_PROG
    mc_decl LIST_DEC mc_enddecl
@@ -107,10 +104,6 @@ NOM_PROG: idf
 }
 ;
 
-/* ======================================================
-   Zone de declarations
-   ====================================================== */
-
 LIST_DEC:
     LIST_DEC DEC_VAR
     | LIST_DEC DEC_CONST
@@ -118,7 +111,7 @@ LIST_DEC:
     |
 ;
 
-/* --- Declaration de variables simples : INTEGER : A, B, C ; --- */
+/*  Declaration de variables simples : INTEGER : A, B, C ; */
 DEC_VAR: TYPE colon LIST_IDF pvg //colon= ":"
 {
     strcpy(sauvType, " ");//réinitialise le type après utilisation pour liberer l'espace 
@@ -151,7 +144,7 @@ LIST_IDF:
 }
 ;
 
-/* --- Declaration de tableaux : INTEGER : T[10] ; --- */
+/*Declaration de tableaux : INTEGER : T[10] ;  */
 DEC_TABLEAU: TYPE colon idf crochet_ovr cst_int crochet_frm pvg
     //       int    :    t      [          5           ]  ;
 {
@@ -170,7 +163,7 @@ DEC_TABLEAU: TYPE colon idf crochet_ovr cst_int crochet_frm pvg
 }
 ;
 
-/* --- Declaration de constantes : CONST MAX = 100 ; --- */
+/* Declaration de constantes */
 DEC_CONST:
     mc_const idf aff cst_int pvg
 {
@@ -214,9 +207,7 @@ DEC_CONST:
 }
 ;
 
-/* ======================================================
-   Liste d'instructions
-   ====================================================== */
+/*   Liste d'instructions  */
 
 LIST_INSTRUCTION:
     INST
@@ -232,9 +223,7 @@ INST:
     | INST_FOR
 ;
 
-/* ======================================================
-   Affectation  IDF = EXPRESSION ;
-   ====================================================== */
+/* Affectation  IDF = EXPRESSION ; */
 
 INST_AFF: idf aff EXPRESSION 
 {
@@ -264,9 +253,7 @@ INST_AFF: idf aff EXPRESSION
 }
 ;
 
-/* ======================================================
-   READ et WRITE
-   ====================================================== */
+/*    READ et WRITE*/
 
 INST_READ: mc_read parnths_ovr idf parnths_frm
 {
@@ -284,59 +271,47 @@ INST_WRITE: mc_write parnths_ovr EXPRESSION parnths_frm
 }
 ;
 
-/* ======================================================
-   IF / IF-ELSE   (backpatching correct)
-   ====================================================== */
+
+
+IF_COND: mc_if parnths_ovr CONDITION parnths_frm
+{
+    int lbl = newLabelInt();
+    pushLabel(lbl);
+    char lblStr[20]; sprintf(lblStr, "L%d", lbl);
+    quadr("BZ", $3, "", lblStr);
+}
+;
 
 INST_IF:
-/* IF simple */
-mc_if parnths_ovr CONDITION parnths_frm
-{
-    /* BZ : si condition fausse, sauter à end_if */
-    int endLbl = newLabelInt();
-    pushLabel(endLbl);        //en le stocke dans une pile
-    char lbl[20]; sprintf(lbl, "L%d", endLbl);
-    quadr("BZ", $3, "", lbl);
-}
-acolad_ovr LIST_INSTRUCTION acolad_frm
+/* IF simple : IF ( cond ) { ... } */
+IF_COND acolad_ovr LIST_INSTRUCTION acolad_frm
 {
     int endLbl = popLabel();
     char lbl[20]; sprintf(lbl, "L%d", endLbl);
     quadr("LABEL", lbl, "", "");
 } %prec mc_else
 
-/* IF-ELSE */
-| mc_if parnths_ovr CONDITION parnths_frm
+/* IF-ELSE : IF ( cond ) { ... } ELSE { ... } */
+| IF_COND acolad_ovr LIST_INSTRUCTION acolad_frm
 {
-    int elseLbl = newLabelInt();
-    pushLabel(elseLbl);
-    char lbl[20]; sprintf(lbl, "L%d", elseLbl);
-    quadr("BZ", $3, "", lbl);
-}
-acolad_ovr LIST_INSTRUCTION acolad_frm
-{
-    /* saut inconditionnel pour passer le else */
-    int endLbl = newLabelInt();
-    pushLabel(endLbl);
-    char lbl[20]; sprintf(lbl, "L%d", endLbl);
-    quadr("BR", "", "", lbl);
-    /* placer le label else */
-    int elseLbl = labelStack[labelTop-2];
-    char elseLblStr[20]; sprintf(elseLblStr, "L%d", elseLbl);
-    quadr("LABEL", elseLblStr, "", "");
+    /* saut inconditionnel pour sauter le bloc ELSE */
+    int endLbl  = newLabelInt();
+    int elseLbl = popLabel();          /* label BZ posé par IF_COND */
+    pushLabel(endLbl);                 /* on empile endLbl pour l'action finale */
+    char endStr[20];  sprintf(endStr,  "L%d", endLbl);
+    char elseStr[20]; sprintf(elseStr, "L%d", elseLbl);
+    quadr("BR",    "", "",     endStr);
+    quadr("LABEL", elseStr, "", "");
 }
 mc_else acolad_ovr LIST_INSTRUCTION acolad_frm
 {
     int endLbl = popLabel();
-    popLabel(); /* enlever elseLbl */
     char lbl[20]; sprintf(lbl, "L%d", endLbl);
     quadr("LABEL", lbl, "", "");
 }
 ;
 
-/* ======================================================
-   WHILE (condition){ instructions }
-   ====================================================== */
+/*   WHILE (condition){ instructions }*/
 
 INST_WHILE:
 mc_while
@@ -367,9 +342,7 @@ acolad_ovr LIST_INSTRUCTION acolad_frm
 }
 ;
 
-/* ======================================================
-   FOR (i : debut : pas : fin){ instructions }
-   ====================================================== */
+/*   FOR (i : debut : pas : fin){ instructions }*/
 
 INST_FOR:
 mc_for parnths_ovr idf colon EXPRESSION colon EXPRESSION colon EXPRESSION parnths_frm
@@ -439,9 +412,8 @@ acolad_ovr LIST_INSTRUCTION acolad_frm
 }
 ;
 
-/* ======================================================
-   Conditions
-   ====================================================== */
+//Conditions
+
 
 CONDITION:
     EXPRESSION mc_inf  EXPRESSION
@@ -504,9 +476,8 @@ CONDITION:
 }
 ;
 
-/* ======================================================
-   Expressions arithmétiques
-   ====================================================== */
+//Expressions arithmétiques
+
 
 EXPRESSION:
     EXPRESSION plus   EXPRESSION
@@ -590,9 +561,6 @@ OPERANDE:
 
 %%
 
-/* ======================================================
-   Main
-   ====================================================== */
 int main(int argc, char** argv)
 {
     if (argc > 1) {
